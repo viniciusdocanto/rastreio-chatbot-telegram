@@ -60,4 +60,54 @@ describe('TrackingController', () => {
         const response = await TrackingController.index('AA123456789BR');
         expect(response).toContain('Ainda não há atualizações');
     });
+
+    it('should flag isError as false on a valid response', async () => {
+        (global.fetch as any).mockResolvedValue({
+            ok: true,
+            status: 200,
+            json: async () => ({
+                json: JSON.stringify({
+                    eventos: [
+                        {
+                            dtHrCriado: { date: "2026-01-01 10:00:00" },
+                            descricao: "Objeto Entregue",
+                            unidade: {
+                                endereco: {
+                                    cidade: "SÃO PAULO",
+                                    uf: "SP"
+                                }
+                            }
+                        }
+                    ]
+                })
+            })
+        });
+
+        const response = await TrackingController.getRawData('AA123456789BR');
+        expect(response.isError).toBe(false);
+    });
+
+    it('should flag isError as true on 429 response', async () => {
+        (global.fetch as any).mockResolvedValue({
+            ok: false,
+            status: 429,
+            text: async () => "Too Many Requests"
+        });
+
+        const response = await TrackingController.getRawData('AA123456789BR');
+        expect(response.isError).toBe(true);
+        expect(response.message).toContain('congestionado');
+    });
+
+    it('should flag isError as true on 404 response', async () => {
+        (global.fetch as any).mockResolvedValue({
+            ok: false,
+            status: 404,
+            text: async () => "Not Found"
+        });
+
+        const response = await TrackingController.getRawData('INVALIDCODEBR');
+        expect(response.isError).toBe(true);
+        expect(response.message).toBe(messages.INVALID_CODE);
+    });
 });
