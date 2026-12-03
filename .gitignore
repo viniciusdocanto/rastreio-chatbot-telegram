@@ -1,5 +1,42 @@
-node_modules
-.env
-dist
+# Dependencias e builds
+node_modules/
+dist/
+build/
+coverage/
 
+# Variaveis de ambiente e segredos
+.env
+.env.*
+!.env.example
+
+# Documentacao local, planos e rascunhos (mantem apenas os oficiais)
+*.md
+!README.md
+!CHANGELOG.md
+
+# Prisma e banco SQLite local
 /src/generated/prisma
+prisma/*.db
+prisma/*.db-journal
+prisma/*.db-shm
+prisma/*.db-wal
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Sistema Operacional e IDEs
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# Temporarios e cache
+.cache/
+tmp/
+temp/

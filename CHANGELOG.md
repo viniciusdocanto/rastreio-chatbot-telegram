@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.1.16] - 2026-12-03
+### Changed
+- Expandido `.gitignore` para ignorar arquivos `.md` locais (mantendo `README.md` e `CHANGELOG.md`), arquivos de banco SQLite local (`prisma/*.db*`), variáveis de ambiente extras, logs, arquivos temporários e configurações locais de IDE/SO.
+
 ## [1.1.15] - 2026-07-31
 ### Added
 - Suporte a envio de descrições junto do código de rastreamento (ex: `NN331583959BR relogio termometro`), ajustando as expressões regulares no `regex.ts`, a extração no `intents.ts` e salvando o texto complementar como descrição do pacote no banco de dados.
