@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.2] - 2026-12-03
+### Fixed
+- Atualizada a action `tailscale/github-action` de `v3` para `v4` no workflow `.github/workflows/deploy.yml` para compatibilidade com runners Ubuntu 26.04 (`sudo-rs`).
+
 ## [1.3.1] - 2026-12-03
 ### Added
 - Suporte opcional à conexão via Tailscale OAuth (`tailscale/github-action@v3`) no workflow `.github/workflows/deploy.yml` quando `TS_OAUTH_CLIENT_ID` e `TS_OAUTH_SECRET` estiverem configurados.
