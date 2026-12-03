@@ -10,6 +10,14 @@
 - Removido `prisma/dev.db` e `prisma/dev.db-journal` do índice do Git (`git rm --cached`) para desacoplar o banco SQLite do repositório e evitar conflitos no `git pull` em produção.
 - Adicionado `.gitattributes` garantindo que scripts `.sh` sejam sempre commitados com quebra de linha LF.
 - README atualizado com a seção "Deploy Automatizado (Debian / Macmini)".
+## [1.2.0] - 2026-12-03
+### Added
+- **Botões inline clicáveis**: o comando `/meus_rastreios` agora lista cada pacote como um botão que consulta o status atualizado na hora; as respostas de rastreamento exibem botões rápidos `🔄 Atualizar` e `🗑️ Remover` (`src/shared/keyboards.ts`, listener `callback_query` em `src/index.ts`).
+
+### Fixed
+- **Preservação da descrição personalizada**: o job automático (`NotificationService`) e novas consultas sem apelido não sobrescrevem mais a descrição customizada do pacote; as notificações automáticas agora exibem o apelido salvo.
+- **Chamada duplicada eliminada**: a consulta manual em `src/index.ts` chama `TrackingController.getRawData()` apenas 1 vez por mensagem (antes eram 2 requisições HTTP à Wonca para o mesmo código).
+- Tratamento de remoção de rastreio inexistente (erro `P2025` do Prisma) nos comandos `/remover` e no botão `🗑️ Remover`.
 
 ## [1.1.16] - 2026-12-03
 ### Changed

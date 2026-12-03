@@ -6,7 +6,7 @@ class TrackingController {
         return result.message;
     }
 
-    async getRawData(trackingCode: string): Promise<{ message: string, lastEventDate: string, description: string }> {
+    async getRawData(trackingCode: string): Promise<{ message: string, lastEventDate: string, description: string, isError: boolean }> {
         try {
             const apiToken = process.env.TRACKING_API_TOKEN; 
 
@@ -21,7 +21,8 @@ class TrackingController {
                 return {
                     message: `<b>Objeto em trânsito (Mock)</b>\nLocal: UNIDADE DE TRATAMENTO - SAO PAULO/SP\n${lastEventDate}\n\n<i>(Insira seu TRACKING_API_TOKEN da Wonca no .env para dados reais)</i>`,
                     lastEventDate,
-                    description: "Objeto em trânsito (Mock)"
+                    description: "Objeto em trânsito (Mock)",
+                    isError: false
                 };
             }
 
@@ -45,15 +46,15 @@ class TrackingController {
             }) as any;
 
             if (response.status === 429) {
-                return { message: "O sistema está congestionado no momento. Tente novamente em alguns minutos.", lastEventDate: "", description: "" };
+                return { message: "O sistema está congestionado no momento. Tente novamente em alguns minutos.", lastEventDate: "", description: "", isError: true };
             }
 
             if (!response.ok) {
                 console.error("[Wonca API HTTP Error]", response.status, response.statusText);
                 if (response.status === 404 || response.status === 400 || response.status === 401 || response.status === 403) {
-                    return { message: messages.INVALID_CODE, lastEventDate: "", description: "" };
+                    return { message: messages.INVALID_CODE, lastEventDate: "", description: "", isError: true };
                 }
-                return { message: messages.GENERIC_ERROR, lastEventDate: "", description: "" };
+                return { message: messages.GENERIC_ERROR, lastEventDate: "", description: "", isError: true };
             }
 
             const data = await (response as any).json();
@@ -74,7 +75,7 @@ class TrackingController {
             const events = innerData.eventos || innerData.events || [];
 
             if (!events || events.length === 0) {
-                 return { message: "Ainda não há atualizações para este código de rastreamento.", lastEventDate: "", description: "" };
+                 return { message: "Ainda não há atualizações para este código de rastreamento.", lastEventDate: "", description: "", isError: false };
             }
 
             const track = events[0];
@@ -100,14 +101,14 @@ class TrackingController {
                 message += `📅 ${cleanDate}\n`;
             }
             
-            return { message, lastEventDate: cleanDate, description };
+            return { message, lastEventDate: cleanDate, description, isError: false };
 
         } catch (error: any) {
             console.error("[TrackingController Error]", error.message || error);
             const fallbackMsg = (error.cause && error.cause.code === 'ENOTFOUND') 
                 ? "Infelizmente, o serviço público de rastreios está temporariamente fora do ar. 😔\nTente novamente mais tarde!"
                 : messages.GENERIC_ERROR;
-            return { message: fallbackMsg, lastEventDate: "", description: "" };
+            return { message: fallbackMsg, lastEventDate: "", description: "", isError: true };
         }
     }
 }

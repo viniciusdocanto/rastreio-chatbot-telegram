@@ -30,8 +30,10 @@ Basta enviar o código de rastreamento no chat para obter as últimas atualizaç
 ## :sparkles: Funcionalidades
 
 - **Consulta de encomendas**: Envie um código de rastreio (ex: `AA123456789BR`) para obter o status atualizado.
-- **Listar rastreios**: Use o comando `/meus_rastreios` para visualizar todas as suas encomendas monitoradas.
-- **Remover rastreio**: Use o comando `/remover CODIGO` para parar de receber atualizações de um pacote.
+- **Listar rastreios**: Use o comando `/meus_rastreios` para visualizar todas as suas encomendas monitoradas como **botões clicáveis** — toque em um pacote para consultar o status atualizado na hora.
+- **Ações rápidas**: As respostas de rastreamento exibem botões inline `🔄 Atualizar` e `🗑️ Remover`.
+- **Remover rastreio**: Use o comando `/remover CODIGO` (ou o botão `🗑️ Remover`) para parar de receber atualizações de um pacote.
+- **Descrição personalizada**: Envie o código com um apelido (ex: `AA123456789BR relogio termometro`); o apelido é preservado nas consultas e exibido nas notificações automáticas.
 - **Notificações automáticas**: Verificação periódica de atualizações a cada 2 horas, enviando mensagens no Telegram quando houver novo evento.
 
 ## :books: Guia de instalação e execução
