@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.0] - 2026-12-03
+### Added
+- Deploy automatizado no Macmini (Debian) a cada push na `main`:
+  - `scripts/deploy.sh`: script resiliente com lock (`flock`), PATH do NVM, backup automático do SQLite, `npm ci` condicional, `npx prisma migrate deploy`, `npm run build`, restart do serviço systemd, health check em `http://127.0.0.1:8080` e rollback automático em caso de falha.
+  - `.github/workflows/deploy.yml`: workflow encadeado após `lint`, `typecheck` e `test`, com controle de concorrência (`cancel-in-progress: false`) e deploy via SSH (`appleboy/ssh-action@v1`).
+  - `deploy/rastreio-bot.service` e `deploy/sudoers-rastreio-bot`: manifestos versionados do serviço systemd e da regra restrita de `sudoers` no Debian.
+### Changed
+- Removido `prisma/dev.db` e `prisma/dev.db-journal` do índice do Git (`git rm --cached`) para desacoplar o banco SQLite do repositório e evitar conflitos no `git pull` em produção.
+- Adicionado `.gitattributes` garantindo que scripts `.sh` sejam sempre commitados com quebra de linha LF.
+- README atualizado com a seção "Deploy Automatizado (Debian / Macmini)".
+
 ## [1.1.16] - 2026-12-03
 ### Changed
 - Expandido `.gitignore` para ignorar arquivos `.md` locais (mantendo `README.md` e `CHANGELOG.md`), arquivos de banco SQLite local (`prisma/*.db*`), variáveis de ambiente extras, logs, arquivos temporários e configurações locais de IDE/SO.

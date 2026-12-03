@@ -98,6 +98,60 @@ O projeto está configurado para ser publicado facilmente no [Render.com](https:
    - `DATABASE_URL`: `file:./prisma/dev.db`
    - `PORT`: O Render define isso automaticamente.
 
+## :scroll: Deploy Automatizado (Debian / Macmini)
+
+A cada push na branch `main`, o GitHub Actions valida o código (lint, typecheck, testes) e executa o deploy automaticamente no Macmini via SSH, rodando `scripts/deploy.sh`, que faz backup do banco, aplica migrations, compila, reinicia o serviço systemd e faz rollback automático caso o health check falhe.
+
+### Secrets necessários no GitHub (Settings → Secrets and variables → Actions)
+
+| Secret | Valor |
+| :--- | :--- |
+| `MACMINI_SSH_HOST` | IP público, domínio ou IP Tailscale do Macmini |
+| `MACMINI_SSH_PORT` | Porta SSH (ex.: `22`) |
+| `MACMINI_SSH_USER` | `vinicius` |
+| `MACMINI_SSH_KEY` | Conteúdo da chave privada SSH dedicada ao deploy |
+
+### Provisionamento único no Macmini (Debian)
+
+1. Mover o banco SQLite para fora do repositório versionado:
+
+   ```bash
+   mkdir -p /home/vinicius/data/rastreio/backups
+   cp /home/vinicius/www/rastreio-chatbot-telegram/prisma/dev.db /home/vinicius/data/rastreio/dev.db
+   ```
+
+2. Apontar o `DATABASE_URL` no `.env` do Macmini para o caminho absoluto:
+
+   ```env
+   DATABASE_URL="file:/home/vinicius/data/rastreio/dev.db"
+   ```
+
+3. Instalar a regra restrita de `sudoers` (permite reiniciar o serviço sem senha interativa):
+
+   ```bash
+   sudo cp /home/vinicius/www/rastreio-chatbot-telegram/deploy/sudoers-rastreio-bot /etc/sudoers.d/rastreio-bot
+   sudo chmod 0440 /etc/sudoers.d/rastreio-bot
+   sudo visudo -cf /etc/sudoers.d/rastreio-bot
+   ```
+
+4. Dar permissão de execução ao script e testar manualmente uma vez:
+
+   ```bash
+   cd /home/vinicius/www/rastreio-chatbot-telegram
+   git pull origin main
+   chmod +x scripts/deploy.sh
+   bash scripts/deploy.sh
+   ```
+
+5. Gerar a chave SSH dedicada e autorizá-la no Macmini:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/github_deploy_rastreio -N ""
+   # Adicione o conteúdo de ~/.ssh/github_deploy_rastreio.pub em ~/.ssh/authorized_keys do Macmini
+   ```
+
+O serviço de referência está versionado em `deploy/rastreio-bot.service` e o `sudoers` em `deploy/sudoers-rastreio-bot`.
+
 ## :page_with_curl: Licença
 
 Esse projeto está sob a licença MIT. 
