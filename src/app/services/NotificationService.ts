@@ -45,10 +45,11 @@ class NotificationService {
             // Mantém a descrição personalizada já salva (não sobrescreve com o status dos Correios)
             const preservedDescription = tracking.description || newData.description;
 
+            // `?? undefined` preserva null no banco: string vazia sobrescreveria null.
             await TrackingService.save(
               tracking.chatId,
               tracking.code,
-              tracking.userName || '',
+              tracking.userName ?? undefined,
               preservedDescription,
               newData.lastEventDate,
             );
