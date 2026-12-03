@@ -31,7 +31,6 @@ async function initBot(): Promise<void> {
     const { default: TrackingController } = await import(
       './app/controllers/TrackingController'
     );
-    const { messages } = await import('./shared/messages');
     const { REGEX_TRACKING } = await import('./shared/regex');
     const { escapeHtml } = await import('./shared/util/functions');
     const {
