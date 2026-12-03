@@ -11,106 +11,139 @@ NVM_NODE_BIN="${NVM_NODE_BIN:-/home/vinicius/.nvm/versions/node/v24.18.0/bin}"
 BACKUP_DIR="${BACKUP_DIR:-/home/vinicius/data/rastreio/backups}"
 DB_FILE="${DB_FILE:-/home/vinicius/data/rastreio/dev.db}"
 
-export PATH="${NVM_NODE_BIN}:$PATH"
+# Todo o corpo fica dentro de main() para forcar o Bash a ler o arquivo
+# inteiro na memoria antes de executar: um `git reset --hard` que altere o
+# proprio deploy.sh durante o deploy nao corrompe a execucao.
+main() {
+  export PATH="${NVM_NODE_BIN}:$PATH"
 
-log() {
-  echo "[deploy $(date '+%Y-%m-%d %H:%M:%S')] $*"
-}
+  log() {
+    echo "[deploy $(date '+%Y-%m-%d %H:%M:%S')] $*"
+  }
 
-# Impede dois deploys simultaneos
-exec 9>"$LOCK_FILE"
-if ! flock -n 9; then
-  log "ERROR: Outro deploy ja esta em andamento (lock: $LOCK_FILE)."
-  exit 1
-fi
+  PREV_COMMIT="$(git rev-parse HEAD)"
+  TARGET_COMMIT=""
+  ROLLBACK_NEEDED=0
+  LOCK_CHANGED=0
+  BACKUP_PATH=""
 
-cd "$APP_DIR"
+  # Trap no EXIT (e nao ERR): chamadas explicitas a `exit 1` (health check,
+  # is-active) tambem passam pelo rollback.
+  rollback() {
+    local exit_code=$?
+    if [ "$exit_code" -ne 0 ] && [ "$ROLLBACK_NEEDED" -eq 1 ]; then
+      log "ERROR: Falha detectada (exit $exit_code). Iniciando rollback para $PREV_COMMIT..."
+      set +e
+      git reset --hard "$PREV_COMMIT"
+      # Restaura o backup do SQLite: protege contra uma migration que ja
+      # tenha sido aplicada enquanto o codigo volta para o commit anterior.
+      if [ -n "$BACKUP_PATH" ] && [ -f "$BACKUP_PATH" ]; then
+        cp "$BACKUP_PATH" "$DB_FILE"
+        log "Banco SQLite restaurado a partir de $BACKUP_PATH."
+      fi
+      # Reinstala dependencias somente se package-lock.json mudou. Se npm ci
+      # rodar, o postinstall ja compila o projeto (evita build duplo); caso
+      # contrario, apenas recompila. Se a falha foi de rede, npm ci e pulado
+      # e o rollback nao fica dependente do registry.
+      if [ "$LOCK_CHANGED" -eq 1 ]; then
+        npm ci --no-audit --no-fund
+      else
+        npm run build
+      fi
+      sudo -n systemctl restart "$SERVICE_NAME"
+      log "Rollback concluido para $PREV_COMMIT."
+    fi
+    exit "$exit_code"
+  }
+  trap rollback EXIT
 
-if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
-  log "ERROR: node ou npm nao encontrado no PATH ($PATH)."
-  exit 1
-fi
+  # Impede dois deploys simultaneos
+  exec 9>"$LOCK_FILE"
+  if ! flock -n 9; then
+    log "ERROR: Outro deploy ja esta em andamento (lock: $LOCK_FILE)."
+    exit 1
+  fi
 
-PREV_COMMIT="$(git rev-parse HEAD)"
-ROLLBACK_NEEDED=0
+  cd "$APP_DIR"
 
-rollback() {
-  local exit_code=$?
-  if [ "$ROLLBACK_NEEDED" -eq 1 ]; then
-    log "ERROR: Falha detectada (exit $exit_code). Iniciando rollback para $PREV_COMMIT..."
-    set +e
-    git reset --hard "$PREV_COMMIT"
+  if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+    log "ERROR: node ou npm nao encontrado no PATH ($PATH)."
+    exit 1
+  fi
+
+  log "Iniciando deploy a partir de $PREV_COMMIT (branch: $BRANCH)..."
+
+  git fetch origin "$BRANCH"
+  TARGET_COMMIT="$(git rev-parse "origin/$BRANCH")"
+
+  if [ "$PREV_COMMIT" = "$TARGET_COMMIT" ]; then
+    log "Ja esta no commit mais recente ($TARGET_COMMIT). Nada a fazer."
+    exit 0
+  fi
+
+  # Backup do SQLite antes de qualquer alteracao: usa sqlite3 .backup
+  # (consistente mesmo com o servico em execucao) com fallback para cp.
+  if [ -f "$DB_FILE" ]; then
+    mkdir -p "$BACKUP_DIR"
+    BACKUP_PATH="${BACKUP_DIR}/dev-$(date '+%Y%m%d-%H%M%S').db"
+    if command -v sqlite3 >/dev/null 2>&1; then
+      sqlite3 "$DB_FILE" ".backup '$BACKUP_PATH'"
+      log "Backup consistente do banco salvo em $BACKUP_PATH (sqlite3 .backup)."
+    else
+      cp "$DB_FILE" "$BACKUP_PATH"
+      log "Backup do banco salvo em $BACKUP_PATH (sqlite3 indisponivel; fallback cp)."
+    fi
+    # Mantem apenas os 5 backups mais recentes
+    ls -1t "${BACKUP_DIR}"/dev-*.db 2>/dev/null | tail -n +6 | xargs -r rm -f
+  fi
+
+  ROLLBACK_NEEDED=1
+
+  git reset --hard "$TARGET_COMMIT"
+
+  # Instala dependencias somente se package-lock.json mudou (git diff --quiet
+  # evita o SIGPIPE do `grep -q` sob pipefail)
+  if ! git diff --quiet "$PREV_COMMIT" "$TARGET_COMMIT" -- package-lock.json; then
+    LOCK_CHANGED=1
+    log "package-lock.json alterado. Executando npm ci..."
     npm ci --no-audit --no-fund
-    npm run build
-    sudo systemctl restart "$SERVICE_NAME"
-    log "Rollback concluido para $PREV_COMMIT."
+  else
+    log "package-lock.json inalterado. Pulando npm ci."
   fi
-  exit "$exit_code"
+
+  log "Aplicando migrations do Prisma (se houver)..."
+  npx prisma migrate deploy
+
+  log "Gerando Prisma Client e compilando TypeScript..."
+  npm run build
+
+  log "Reiniciando servico $SERVICE_NAME..."
+  sudo -n systemctl restart "$SERVICE_NAME"
+
+  # Health check com ate 10 tentativas (1s de intervalo)
+  log "Verificando health check em $HEALTH_URL..."
+  HEALTH_OK=0
+  for i in $(seq 1 10); do
+    if curl -sf --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; then
+      HEALTH_OK=1
+      break
+    fi
+    log "Aguardando servidor subir ($i/10)..."
+    sleep 1
+  done
+
+  if [ "$HEALTH_OK" -ne 1 ]; then
+    log "ERROR: Health check falhou em $HEALTH_URL apos restart."
+    exit 1
+  fi
+
+  if ! sudo -n systemctl is-active --quiet "$SERVICE_NAME"; then
+    log "ERROR: Servico $SERVICE_NAME nao esta ativo."
+    exit 1
+  fi
+
+  ROLLBACK_NEEDED=0
+  log "Deploy concluido com sucesso! Commit ativo: $TARGET_COMMIT"
 }
-trap rollback ERR
 
-log "Iniciando deploy a partir de $PREV_COMMIT (branch: $BRANCH)..."
-
-git fetch origin "$BRANCH"
-TARGET_COMMIT="$(git rev-parse "origin/$BRANCH")"
-
-if [ "$PREV_COMMIT" = "$TARGET_COMMIT" ]; then
-  log "Ja esta no commit mais recente ($TARGET_COMMIT). Nada a fazer."
-  exit 0
-fi
-
-# Backup do SQLite antes de qualquer alteracao
-if [ -f "$DB_FILE" ]; then
-  mkdir -p "$BACKUP_DIR"
-  BACKUP_PATH="${BACKUP_DIR}/dev-$(date '+%Y%m%d-%H%M%S').db"
-  cp "$DB_FILE" "$BACKUP_PATH"
-  log "Backup do banco salvo em $BACKUP_PATH"
-  # Mantem apenas os 5 backups mais recentes
-  ls -1t "${BACKUP_DIR}"/dev-*.db 2>/dev/null | tail -n +6 | xargs -r rm -f
-fi
-
-ROLLBACK_NEEDED=1
-
-git reset --hard "$TARGET_COMMIT"
-
-# Instala dependencias somente se package-lock.json mudou
-if git diff --name-only "$PREV_COMMIT" "$TARGET_COMMIT" | grep -q '^package-lock\.json$'; then
-  log "package-lock.json alterado. Executando npm ci..."
-  npm ci --no-audit --no-fund
-else
-  log "package-lock.json inalterado. Pulando npm ci."
-fi
-
-log "Aplicando migrations do Prisma (se houver)..."
-npx prisma migrate deploy
-
-log "Gerando Prisma Client e compilando TypeScript..."
-npm run build
-
-log "Reiniciando servico $SERVICE_NAME..."
-sudo systemctl restart "$SERVICE_NAME"
-
-# Health check com ate 10 tentativas (1s de intervalo)
-log "Verificando health check em $HEALTH_URL..."
-HEALTH_OK=0
-for i in $(seq 1 10); do
-  if curl -sf --max-time 2 "$HEALTH_URL" >/dev/null 2>&1; then
-    HEALTH_OK=1
-    break
-  fi
-  log "Aguardando servidor subir ($i/10)..."
-  sleep 1
-done
-
-if [ "$HEALTH_OK" -ne 1 ]; then
-  log "ERROR: Health check falhou em $HEALTH_URL apos restart."
-  exit 1
-fi
-
-if ! sudo systemctl is-active --quiet "$SERVICE_NAME"; then
-  log "ERROR: Servico $SERVICE_NAME nao esta ativo."
-  exit 1
-fi
-
-ROLLBACK_NEEDED=0
-log "Deploy concluido com sucesso! Commit ativo: $TARGET_COMMIT"
+main "$@"
