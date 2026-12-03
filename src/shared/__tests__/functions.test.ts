@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { runRegex, normalizeText } from '../util/functions';
+import { runRegex, normalizeText, escapeHtml } from '../util/functions';
 import { regex } from '../regex';
 
 describe('Function Tests', () => {
@@ -14,5 +14,12 @@ describe('Function Tests', () => {
         expect(normalizeText('Açúcar')).toBe('acucar');
         expect(normalizeText('até mais')).toBe('ate mais');
         expect(normalizeText('TCHAU')).toBe('tchau');
+    });
+
+    it('escapeHtml should escape &, < and > to keep parse_mode HTML valid', () => {
+        expect(escapeHtml('fone & carregador')).toBe('fone &amp; carregador');
+        expect(escapeHtml('cabo <tipo C>')).toBe('cabo &lt;tipo C&gt;');
+        expect(escapeHtml('a > b & c < d')).toBe('a &gt; b &amp; c &lt; d');
+        expect(escapeHtml('texto normal')).toBe('texto normal');
     });
 });

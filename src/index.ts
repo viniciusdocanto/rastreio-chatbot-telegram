@@ -47,6 +47,7 @@ async function initBot(): Promise<void> {
     );
     const { messages } = await import('./shared/messages');
     const { REGEX_TRACKING } = await import('./shared/regex');
+    const { escapeHtml } = await import('./shared/util/functions');
     const {
       buildTrackingListKeyboard,
       buildTrackingActionsKeyboard,
@@ -81,7 +82,7 @@ async function initBot(): Promise<void> {
             parsed.code,
           );
           const labelLine = existing?.description
-            ? `🏷️ <b>${existing.description}</b>\n`
+            ? `🏷️ <b>${escapeHtml(existing.description)}</b>\n`
             : '';
           const header = `${labelLine}📦 <code>${parsed.code}</code>\n\n`;
 

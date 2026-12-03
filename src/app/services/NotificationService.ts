@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import TelegramBot from 'node-telegram-bot-api';
 import TrackingService from './TrackingService';
 import TrackingController from '../controllers/TrackingController';
+import { escapeHtml } from '../../shared/util/functions';
 
 class NotificationService {
   private bot: TelegramBot | null = null;
@@ -33,7 +34,7 @@ class NotificationService {
           // Se houver uma nova data de atualização, notifica o usuário
           if (newData.lastEventDate && newData.lastEventDate !== tracking.lastEventDate) {
             const labelLine = tracking.description
-              ? `🏷️ <b>${tracking.description}</b>\n`
+              ? `🏷️ <b>${escapeHtml(tracking.description)}</b>\n`
               : '';
             const message = `📦 <b>Atualização de Rastreio!</b>\n${labelLine}Código: <code>${tracking.code}</code>\n\n${newData.message}`;
 
