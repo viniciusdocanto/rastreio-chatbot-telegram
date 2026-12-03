@@ -21,7 +21,7 @@ main() {
     echo "[deploy $(date '+%Y-%m-%d %H:%M:%S')] $*"
   }
 
-  PREV_COMMIT="$(git rev-parse HEAD)"
+  PREV_COMMIT=""
   TARGET_COMMIT=""
   ROLLBACK_NEEDED=0
   LOCK_CHANGED=0
@@ -38,6 +38,9 @@ main() {
       # Restaura o backup do SQLite: protege contra uma migration que ja
       # tenha sido aplicada enquanto o codigo volta para o commit anterior.
       if [ -n "$BACKUP_PATH" ] && [ -f "$BACKUP_PATH" ]; then
+        # Remove residuos de journal/WAL criados pela versao que falhou,
+        # pois manter junto do banco restaurado corrompe o SQLite.
+        rm -f "${DB_FILE}-journal" "${DB_FILE}-wal" "${DB_FILE}-shm"
         cp "$BACKUP_PATH" "$DB_FILE"
         log "Banco SQLite restaurado a partir de $BACKUP_PATH."
       fi
@@ -70,6 +73,10 @@ main() {
     log "ERROR: node ou npm nao encontrado no PATH ($PATH)."
     exit 1
   fi
+
+  # Somente depois de cd $APP_DIR: evita `fatal: not a git repository` quando
+  # o script e executado a partir de outro diretorio.
+  PREV_COMMIT="$(git rev-parse HEAD)"
 
   log "Iniciando deploy a partir de $PREV_COMMIT (branch: $BRANCH)..."
 
