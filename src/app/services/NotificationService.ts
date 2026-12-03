@@ -4,53 +4,69 @@ import TrackingService from './TrackingService';
 import TrackingController from '../controllers/TrackingController';
 
 class NotificationService {
-    private bot: TelegramBot | null = null;
+  private bot: TelegramBot | null = null;
 
-    init(bot: TelegramBot) {
-        this.bot = bot;
-        
-        // Agendar tarefa: Roda a cada 2 horas
-        // Formato: '0 */2 * * *' (A cada 2 horas)
-        // Para testes: '*/5 * * * *' (A cada 5 minutos)
-        cron.schedule('0 */2 * * *', () => {
-            console.log("[NotificationService] Iniciando checagem de atualizações...");
-            this.checkUpdates();
-        });
+  init(bot: TelegramBot): void {
+    this.bot = bot;
 
-        console.log("[NotificationService] Job de notificações agendado com sucesso.");
-    }
+    // Agendar tarefa: Roda a cada 2 horas
+    // Formato: '0 */2 * * *' (A cada 2 horas)
+    // Para testes: '*/5 * * * *' (A cada 5 minutos)
+    cron.schedule('0 */2 * * *', () => {
+      console.log('[NotificationService] Iniciando checagem de atualizações...');
+      void this.checkUpdates();
+    });
 
-    async checkUpdates() {
-        if (!this.bot) return;
+    console.log('[NotificationService] Job de notificações agendado com sucesso.');
+  }
 
+  async checkUpdates(): Promise<void> {
+    if (!this.bot) return;
+
+    try {
+      const trackings = await TrackingService.getAll();
+
+      for (const tracking of trackings) {
         try {
-            const trackings = await TrackingService.getAll();
+          const newData = await TrackingController.getRawData(tracking.code);
 
-            for (const tracking of trackings) {
-                const newData = await TrackingController.getRawData(tracking.code);
+          // Se houver uma nova data de atualização, notifica o usuário
+          if (newData.lastEventDate && newData.lastEventDate !== tracking.lastEventDate) {
+            const labelLine = tracking.description
+              ? `🏷️ <b>${tracking.description}</b>\n`
+              : '';
+            const message = `📦 <b>Atualização de Rastreio!</b>\n${labelLine}Código: <code>${tracking.code}</code>\n\n${newData.message}`;
 
-                // Se houver uma nova data de atualização, notifica o usuário
-                if (newData.lastEventDate && newData.lastEventDate !== tracking.lastEventDate) {
-                    const message = `📦 <b>Atualização de Rastreio!</b>\nCode: <code>${tracking.code}</code>\n\n${newData.message}`;
-                    
-                    await this.bot.sendMessage(tracking.chatId, message, { parse_mode: 'HTML' });
+            await this.bot.sendMessage(tracking.chatId, message, {
+              parse_mode: 'HTML',
+            });
 
-                    // Atualiza o banco com a nova data para não notificar repetido
-                    await TrackingService.save(
-                        tracking.chatId, 
-                        tracking.code, 
-                        tracking.userName || '', 
-                        newData.description, 
-                        newData.lastEventDate
-                    );
+            // Mantém a descrição personalizada já salva (não sobrescreve com o status dos Correios)
+            const preservedDescription = tracking.description || newData.description;
 
-                    console.log(`[NotificationService] Notificação enviada para ${tracking.chatId} sobre o código ${tracking.code}`);
-                }
-            }
-        } catch (error) {
-            console.error("[NotificationService Error]", error);
+            await TrackingService.save(
+              tracking.chatId,
+              tracking.code,
+              tracking.userName || '',
+              preservedDescription,
+              newData.lastEventDate,
+            );
+
+            console.log(
+              `[NotificationService] Notificação enviada para ${tracking.chatId} sobre o código ${tracking.code}`,
+            );
+          }
+        } catch (itemError) {
+          console.error(
+            `[NotificationService Item Error] Código ${tracking.code}:`,
+            itemError,
+          );
         }
+      }
+    } catch (error) {
+      console.error('[NotificationService Error]', error);
     }
+  }
 }
 
 export default new NotificationService();
