@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0] - 2026-12-03
+### Added
+- Deploy automatizado em servidor Linux (`systemd`) a cada push na `main`:
+  - `scripts/deploy.sh`: script resiliente com lock (`flock`), carregamento automático de NVM, backup consistente do SQLite (`sqlite3 .backup` com fallback `cp`), `npm ci` condicional, `npx prisma migrate deploy`, `npm run build`, restart não-interativo (`sudo -n`), health check em `http://127.0.0.1:8080` e rollback automático (`trap EXIT`) com restauração do banco.
+  - `.github/workflows/deploy.yml`: workflow encadeado após `lint`, `typecheck` e `test`, com `permissions: contents: read`, controle de concorrência (`cancel-in-progress: false`) e deploy via SSH (`appleboy/ssh-action@v1`).
+  - `deploy/rastreio-bot.service.example` e `deploy/sudoers-rastreio-bot.example`: templates genéricos do serviço systemd e da regra restrita de `sudoers`.
+### Changed
+- Removido `prisma/dev.db` e `prisma/dev.db-journal` do índice do Git (`git rm --cached`) para desacoplar o banco SQLite do repositório e evitar conflitos no `git pull` em produção.
+- Adicionado `.gitattributes` garantindo que scripts `.sh` sejam sempre commitados com quebra de linha LF.
+- Substituídos códigos de rastreamento de exemplo nos testes e documentação por códigos fictícios (`AA123456789BR` / `BB987654321BR`).
+- README atualizado com a seção "Deploy Automatizado (Linux / systemd)".
+
 ## [1.2.0] - 2026-12-03
 ### Added
 - **Botões inline clicáveis**: o comando `/meus_rastreios` agora lista cada pacote como um botão que consulta o status atualizado na hora; as respostas de rastreamento exibem botões rápidos `🔄 Atualizar` e `🗑️ Remover` (`src/shared/keyboards.ts`, listener `callback_query` em `src/index.ts`).
@@ -15,7 +27,7 @@
 
 ## [1.1.15] - 2026-07-31
 ### Added
-- Suporte a envio de descrições junto do código de rastreamento (ex: `NN331583959BR relogio termometro`), ajustando as expressões regulares no `regex.ts`, a extração no `intents.ts` e salvando o texto complementar como descrição do pacote no banco de dados.
+- Suporte a envio de descrições junto do código de rastreamento (ex: `AA123456789BR encomenda teste`), ajustando as expressões regulares no `regex.ts`, a extração no `intents.ts` e salvando o texto complementar como descrição do pacote no banco de dados.
 
 ## [1.1.14] - 2026-07-31
 ### Fixed
@@ -27,7 +39,7 @@
 
 ## [1.1.12] - 2026-07-31
 ### Fixed
-- Bloqueada versão do Prisma para `~5.10.2` no `package.json` para evitar atualizações acidentais para o Prisma 7 no ambiente do servidor/Mac mini.
+- Bloqueada versão do Prisma para `~5.10.2` no `package.json` para evitar atualizações acidentais para o Prisma 7 no ambiente de produção.
 
 ## [1.1.11] - 2026-07-31
 ### Documentation

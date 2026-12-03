@@ -43,12 +43,12 @@ describe('TrackingService', () => {
   it('should update description when a non-empty custom description is provided', async () => {
     vi.mocked(prisma.tracking.upsert).mockResolvedValue({} as never);
 
-    await TrackingService.save('123', 'AA123456789BR', 'Vinicius', 'relogio termometro', '2026-01-01 10:00:00');
+    await TrackingService.save('123', 'AA123456789BR', 'Usuario', 'encomenda teste', '2026-01-01 10:00:00');
 
     expect(prisma.tracking.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         update: expect.objectContaining({
-          description: 'relogio termometro',
+          description: 'encomenda teste',
         }),
       }),
     );

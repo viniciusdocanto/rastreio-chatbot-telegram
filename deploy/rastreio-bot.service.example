@@ -1,0 +1,17 @@
+[Unit]
+Description=Chatbot Telegram Rastreio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=<linux-user>
+WorkingDirectory=<app-dir>
+ExecStart=<node-bin>/node <app-dir>/dist/index.js
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+Environment=PATH=<node-bin>:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target
