@@ -39,10 +39,10 @@ describe('NotificationService', () => {
       {
         id: 1,
         chatId: '999',
-        code: 'NN331583959BR',
-        description: 'relogio termometro',
+        code: 'AA123456789BR',
+        description: 'encomenda teste',
         lastEventDate: '2026-01-01 08:00:00',
-        userName: 'Vinicius',
+        userName: 'Usuario',
         createdAt: new Date(),
         updatedAt: new Date(),
       },
@@ -59,14 +59,14 @@ describe('NotificationService', () => {
 
     expect(mockBot.sendMessage).toHaveBeenCalledWith(
       '999',
-      expect.stringContaining('relogio termometro'),
+      expect.stringContaining('encomenda teste'),
       { parse_mode: 'HTML' },
     );
     expect(TrackingService.save).toHaveBeenCalledWith(
       '999',
-      'NN331583959BR',
-      'Vinicius',
-      'relogio termometro',
+      'AA123456789BR',
+      'Usuario',
+      'encomenda teste',
       '2026-01-02 10:00:00',
     );
   });
@@ -76,8 +76,8 @@ describe('NotificationService', () => {
       {
         id: 1,
         chatId: '999',
-        code: 'NN331583959BR',
-        description: 'relogio termometro',
+        code: 'AA123456789BR',
+        description: 'encomenda teste',
         lastEventDate: '2026-01-01 08:00:00',
         userName: null,
         createdAt: new Date(),
@@ -96,9 +96,9 @@ describe('NotificationService', () => {
 
     expect(TrackingService.save).toHaveBeenCalledWith(
       '999',
-      'NN331583959BR',
+      'AA123456789BR',
       undefined,
-      'relogio termometro',
+      'encomenda teste',
       '2026-01-02 10:00:00',
     );
   });
@@ -108,10 +108,10 @@ describe('NotificationService', () => {
       {
         id: 1,
         chatId: '999',
-        code: 'NN331583959BR',
-        description: 'relogio termometro',
+        code: 'AA123456789BR',
+        description: 'encomenda teste',
         lastEventDate: '2026-01-01 08:00:00',
-        userName: 'Vinicius',
+        userName: 'Usuario',
         createdAt: new Date(),
         updatedAt: new Date(),
       },

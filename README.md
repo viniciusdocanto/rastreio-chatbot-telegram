@@ -33,7 +33,7 @@ Basta enviar o código de rastreamento no chat para obter as últimas atualizaç
 - **Listar rastreios**: Use o comando `/meus_rastreios` para visualizar todas as suas encomendas monitoradas como **botões clicáveis** — toque em um pacote para consultar o status atualizado na hora.
 - **Ações rápidas**: As respostas de rastreamento exibem botões inline `🔄 Atualizar` e `🗑️ Remover`.
 - **Remover rastreio**: Use o comando `/remover CODIGO` (ou o botão `🗑️ Remover`) para parar de receber atualizações de um pacote.
-- **Descrição personalizada**: Envie o código com um apelido (ex: `AA123456789BR relogio termometro`); o apelido é preservado nas consultas e exibido nas notificações automáticas.
+- **Descrição personalizada**: Envie o código com um apelido (ex: `AA123456789BR encomenda teste`); o apelido é preservado nas consultas e exibido nas notificações automáticas.
 - **Notificações automáticas**: Verificação periódica de atualizações a cada 2 horas, enviando mensagens no Telegram quando houver novo evento.
 
 ## :books: Guia de instalação e execução
@@ -99,6 +99,57 @@ O projeto está configurado para ser publicado facilmente no [Render.com](https:
    - `TRACKING_API_TOKEN`: Token da API Wonca.
    - `DATABASE_URL`: `file:./prisma/dev.db`
    - `PORT`: O Render define isso automaticamente.
+
+## :scroll: Deploy Automatizado (Linux / systemd)
+
+A cada push na branch `main`, o GitHub Actions valida o código (lint, typecheck e testes) e executa o deploy automaticamente no servidor Linux via SSH, rodando `scripts/deploy.sh`, que faz backup do banco, aplica migrations, compila, reinicia o serviço systemd e faz rollback automático caso o health check falhe.
+
+### Secrets e variáveis no GitHub (Settings → Secrets and variables → Actions)
+
+| Tipo | Nome | Valor |
+| :--- | :--- | :--- |
+| Secret | `DEPLOY_SSH_HOST` | Host/IP do servidor Linux |
+| Secret | `DEPLOY_SSH_PORT` | Porta SSH (opcional, padrão `22`) |
+| Secret | `DEPLOY_SSH_USER` | Usuário SSH do servidor |
+| Secret | `DEPLOY_SSH_KEY` | Conteúdo da chave privada SSH dedicada ao deploy |
+| Variable | `DEPLOY_APP_DIR` | Caminho da aplicação no servidor (opcional, padrão `$HOME/rastreio-chatbot-telegram`) |
+
+### Provisionamento único no servidor Linux
+
+1. Mover o banco SQLite para fora do repositório versionado:
+
+   ```bash
+   mkdir -p "$HOME/data/rastreio/backups"
+   cp "<app-dir>/prisma/dev.db" "$HOME/data/rastreio/dev.db"
+   ```
+
+2. Apontar o `DATABASE_URL` no `.env` do servidor para o caminho absoluto:
+
+   ```env
+   DATABASE_URL="file:/home/<linux-user>/data/rastreio/dev.db"
+   ```
+
+3. Instalar a regra restrita de `sudoers` (permite reiniciar o serviço sem senha interativa) a partir do template `deploy/sudoers-rastreio-bot.example`:
+
+   ```bash
+   # Substitua <linux-user> pelo usuário do serviço antes de instalar
+   sudo cp deploy/sudoers-rastreio-bot.example /etc/sudoers.d/rastreio-bot
+   sudo chmod 0440 /etc/sudoers.d/rastreio-bot
+   sudo visudo -cf /etc/sudoers.d/rastreio-bot
+   ```
+
+4. Dar permissão de execução ao script e testar manualmente uma vez:
+
+   ```bash
+   cd "<app-dir>"
+   git pull origin main
+   chmod +x scripts/deploy.sh
+   bash scripts/deploy.sh
+   ```
+
+5. Gerar uma chave SSH dedicada e adicionar a chave pública em `~/.ssh/authorized_keys` do servidor.
+
+Os templates de referência estão versionados em `deploy/rastreio-bot.service.example` e `deploy/sudoers-rastreio-bot.example`.
 
 ## :page_with_curl: Licença
 

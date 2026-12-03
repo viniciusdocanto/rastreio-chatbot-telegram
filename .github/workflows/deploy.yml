@@ -1,0 +1,57 @@
+name: Deploy Server
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  build_and_test:
+    name: Validate (Lint, Typecheck, Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Install Dependencies
+        run: npm ci
+      - name: Linter
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm run test
+
+  deploy:
+    name: Deploy to Linux Server
+    needs: build_and_test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run deploy.sh via SSH
+        uses: appleboy/ssh-action@v1
+        env:
+          DEPLOY_APP_DIR: ${{ vars.DEPLOY_APP_DIR }}
+        with:
+          host: ${{ secrets.DEPLOY_SSH_HOST }}
+          port: ${{ secrets.DEPLOY_SSH_PORT || 22 }}
+          username: ${{ secrets.DEPLOY_SSH_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: DEPLOY_APP_DIR
+          timeout: 30s
+          command_timeout: 5m
+          script: |
+            set -e
+            APP_DIR="${DEPLOY_APP_DIR:-$HOME/rastreio-chatbot-telegram}"
+            cd "$APP_DIR"
+            bash scripts/deploy.sh
