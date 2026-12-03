@@ -16,20 +16,6 @@ http
     void initBot();
   });
 
-function isErrorTrackingMessage(
-  message: string,
-  invalidCodeMsg: string,
-  genericErrorMsg: string,
-): boolean {
-  return (
-    message.includes(invalidCodeMsg) ||
-    message.includes(genericErrorMsg) ||
-    message.includes('fora do ar') ||
-    message.includes('congestionado') ||
-    message.includes('Erro')
-  );
-}
-
 async function initBot(): Promise<void> {
   try {
     const { default: app } = await import('./app');
@@ -59,12 +45,14 @@ async function initBot(): Promise<void> {
 
     // Listener de cliques em botões inline
     app.on('callback_query', async (query: TelegramBot.CallbackQuery) => {
+      let callbackAnswered = false;
       try {
         const parsed = parseCallbackData(query.data);
         const chatId = query.message?.chat.id.toString();
         const firstName = query.from.first_name || 'Usuário';
 
         if (!parsed || !chatId) {
+          callbackAnswered = true;
           await app.answerCallbackQuery(query.id, {
             text: 'Ação inválida.',
           });
@@ -72,6 +60,7 @@ async function initBot(): Promise<void> {
         }
 
         if (parsed.action === 'track') {
+          callbackAnswered = true;
           await app.answerCallbackQuery(query.id, {
             text: `Consultando ${parsed.code}...`,
           });
@@ -86,18 +75,19 @@ async function initBot(): Promise<void> {
             : '';
           const header = `${labelLine}📦 <code>${parsed.code}</code>\n\n`;
 
+          // Mensagens de erro não recebem botões de ação (comportamento consistente
+          // com o fluxo de mensagem manual).
           await app.sendMessage(chatId, `${header}${rawData.message}`, {
             parse_mode: 'HTML',
-            reply_markup: buildTrackingActionsKeyboard(parsed.code),
+            ...(rawData.isError
+              ? {}
+              : { reply_markup: buildTrackingActionsKeyboard(parsed.code) }),
           });
 
-          if (
-            !isErrorTrackingMessage(
-              rawData.message,
-              messages.INVALID_CODE,
-              messages.GENERIC_ERROR,
-            )
-          ) {
+          // Só persiste quando o pacote ainda existe no banco: um clique em
+          // "Atualizar" numa mensagem antiga não deve re-cadastrar um pacote
+          // que o usuário removeu.
+          if (!rawData.isError && existing) {
             await TrackingService.save(
               chatId,
               parsed.code,
@@ -111,6 +101,7 @@ async function initBot(): Promise<void> {
 
         if (parsed.action === 'remove') {
           const deleted = await TrackingService.delete(chatId, parsed.code);
+          callbackAnswered = true;
           await app.answerCallbackQuery(query.id, {
             text: deleted ? 'Pacote removido!' : 'Pacote já removido.',
           });
@@ -124,9 +115,21 @@ async function initBot(): Promise<void> {
       } catch (error) {
         console.error('[INDEX Callback Error]', error);
         try {
-          await app.answerCallbackQuery(query.id, {
-            text: 'Erro ao processar ação. Tente novamente.',
-          });
+          if (callbackAnswered) {
+            // O callback já foi respondido: responder de novo retorna erro 400.
+            // Envia o feedback de erro no chat em vez disso.
+            const fallbackChatId = query.message?.chat.id;
+            if (fallbackChatId) {
+              await app.sendMessage(
+                fallbackChatId,
+                '⚠️ Ocorreu um erro ao processar a ação. Tente novamente.',
+              );
+            }
+          } else {
+            await app.answerCallbackQuery(query.id, {
+              text: 'Erro ao processar ação. Tente novamente.',
+            });
+          }
         } catch (cbError) {
           console.error('Could not answer callback query', cbError);
         }
@@ -196,11 +199,7 @@ async function initBot(): Promise<void> {
             .trim();
           const rawData = await TrackingController.getRawData(trackingCode);
 
-          const isError = isErrorTrackingMessage(
-            rawData.message,
-            messages.INVALID_CODE,
-            messages.GENERIC_ERROR,
-          );
+          const isError = rawData.isError;
 
           await app.sendMessage(chatId, rawData.message, {
             parse_mode: 'HTML',
