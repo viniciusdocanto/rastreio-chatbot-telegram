@@ -112,6 +112,8 @@ A cada push na branch `main`, o GitHub Actions valida o código (lint, typecheck
 | Secret | `DEPLOY_SSH_PORT` | Porta SSH (opcional, padrão `22`) |
 | Secret | `DEPLOY_SSH_USER` | Usuário SSH do servidor |
 | Secret | `DEPLOY_SSH_KEY` | Conteúdo da chave privada SSH dedicada ao deploy |
+| Secret | `TS_OAUTH_CLIENT_ID` | *(Opcional)* Client ID OAuth do Tailscale (para servidores em rede privada) |
+| Secret | `TS_OAUTH_SECRET` | *(Opcional)* Client Secret OAuth do Tailscale (com `tag:ci`) |
 | Variable | `DEPLOY_APP_DIR` | Caminho da aplicação no servidor (opcional, padrão `$HOME/rastreio-chatbot-telegram`) |
 
 ### Provisionamento único no servidor Linux

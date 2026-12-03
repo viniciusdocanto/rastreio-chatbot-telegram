@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.1] - 2026-12-03
+### Added
+- Suporte opcional à conexão via Tailscale OAuth (`tailscale/github-action@v3`) no workflow `.github/workflows/deploy.yml` quando `TS_OAUTH_CLIENT_ID` e `TS_OAUTH_SECRET` estiverem configurados.
+
 ## [1.3.0] - 2026-12-03
 ### Added
 - Deploy automatizado em servidor Linux (`systemd`) a cada push na `main`:
