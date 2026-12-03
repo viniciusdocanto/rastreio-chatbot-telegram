@@ -1,0 +1,50 @@
+name: Deploy Macmini
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-macmini-production
+  cancel-in-progress: false
+
+jobs:
+  build_and_test:
+    name: Validate (Lint, Typecheck, Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: Install Dependencies
+        run: npm ci
+      - name: Linter
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npm run test
+
+  deploy:
+    name: Deploy to Macmini (Debian)
+    needs: build_and_test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run deploy.sh via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.MACMINI_SSH_HOST }}
+          port: ${{ secrets.MACMINI_SSH_PORT || 22 }}
+          username: ${{ secrets.MACMINI_SSH_USER }}
+          key: ${{ secrets.MACMINI_SSH_KEY }}
+          timeout: 30s
+          command_timeout: 5m
+          script: |
+            set -e
+            cd /home/vinicius/www/rastreio-chatbot-telegram
+            bash scripts/deploy.sh
