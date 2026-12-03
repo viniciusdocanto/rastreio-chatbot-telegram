@@ -1,0 +1,1 @@
+vinicius ALL=(ALL) NOPASSWD: /usr/bin/systemctl restart rastreio-bot, /usr/bin/systemctl is-active --quiet rastreio-bot, /usr/bin/systemctl status rastreio-bot

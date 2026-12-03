@@ -1,0 +1,17 @@
+[Unit]
+Description=Chatbot Telegram Rastreio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vinicius
+WorkingDirectory=/home/vinicius/www/rastreio-chatbot-telegram
+ExecStart=/home/vinicius/.nvm/versions/node/v24.18.0/bin/node /home/vinicius/www/rastreio-chatbot-telegram/dist/index.js
+Restart=always
+RestartSec=10
+Environment=NODE_ENV=production
+Environment=PATH=/home/vinicius/.nvm/versions/node/v24.18.0/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target
