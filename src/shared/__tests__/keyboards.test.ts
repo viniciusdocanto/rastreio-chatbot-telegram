@@ -47,4 +47,29 @@ describe('keyboards', () => {
     expect(parseCallbackData('unknown:NN331583959BR')).toBeNull();
     expect(parseCallbackData(undefined)).toBeNull();
   });
+
+  it('should reject callback_data with extra text after the code', () => {
+    expect(parseCallbackData('track:NN331583959BR texto extra')).toBeNull();
+    expect(parseCallbackData('remove:NN331583959BR texto extra')).toBeNull();
+  });
+
+  it('should not split surrogate pairs when truncating long descriptions', () => {
+    const markup = buildTrackingListKeyboard([
+      { code: 'NN331583959BR', description: '📦'.repeat(45) },
+    ]);
+
+    const label = markup.inline_keyboard[0][0].text || '';
+    expect(label).toContain('...');
+    expect(label).not.toContain('\uFFFD');
+  });
+
+  it('should cap the tracking list at the Telegram limit of 100 inline buttons', () => {
+    const tracks = Array.from({ length: 130 }, (_, i) => ({
+      code: `AA${String(i).padStart(9, '0')}BR`,
+    }));
+
+    const markup = buildTrackingListKeyboard(tracks);
+
+    expect(markup.inline_keyboard).toHaveLength(100);
+  });
 });

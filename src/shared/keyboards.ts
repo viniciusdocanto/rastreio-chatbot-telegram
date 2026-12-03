@@ -1,5 +1,4 @@
 import TelegramBot from 'node-telegram-bot-api';
-import { REGEX_TRACKING } from './regex';
 
 export const CALLBACK_PREFIX = {
   TRACK: 'track:',
@@ -17,14 +16,22 @@ export interface TrackingButtonItem {
 
 const MAX_LABEL_LENGTH = 40;
 
+// Código de rastreio exato (ancorado), para validar callback_data sem aceitar texto extra.
+const TRACKING_CODE_EXACT = /^[A-Z]{2}[0-9]{9}[A-Z]{2}$/;
+
+// Limite da API do Telegram: no máximo 100 botões inline por mensagem.
+const MAX_INLINE_BUTTONS = 100;
+
 function formatButtonLabel(item: TrackingButtonItem): string {
   const cleanDesc = item.description?.trim();
   if (!cleanDesc) {
     return `📦 ${item.code}`;
   }
+  // Array.from itera por code points, evitando cortar emojis (pares surrogates) ao meio.
+  const chars = Array.from(cleanDesc);
   const truncated =
-    cleanDesc.length > MAX_LABEL_LENGTH
-      ? `${cleanDesc.slice(0, MAX_LABEL_LENGTH - 3)}...`
+    chars.length > MAX_LABEL_LENGTH
+      ? `${chars.slice(0, MAX_LABEL_LENGTH - 3).join('')}...`
       : cleanDesc;
   return `📦 ${truncated} (${item.code})`;
 }
@@ -32,14 +39,14 @@ function formatButtonLabel(item: TrackingButtonItem): string {
 export function buildTrackingListKeyboard(
   tracks: TrackingButtonItem[],
 ): TelegramBot.InlineKeyboardMarkup {
-  const inline_keyboard: TelegramBot.InlineKeyboardButton[][] = tracks.map(
-    track => [
+  const inline_keyboard: TelegramBot.InlineKeyboardButton[][] = tracks
+    .slice(0, MAX_INLINE_BUTTONS)
+    .map(track => [
       {
         text: formatButtonLabel(track),
         callback_data: `${CALLBACK_PREFIX.TRACK}${track.code.toUpperCase()}`,
       },
-    ],
-  );
+    ]);
 
   return { inline_keyboard };
 }
@@ -69,12 +76,12 @@ export function parseCallbackData(data?: string): CallbackAction | null {
 
   if (data.startsWith(CALLBACK_PREFIX.TRACK)) {
     const code = data.slice(CALLBACK_PREFIX.TRACK.length).trim().toUpperCase();
-    return REGEX_TRACKING.test(code) ? { action: 'track', code } : null;
+    return TRACKING_CODE_EXACT.test(code) ? { action: 'track', code } : null;
   }
 
   if (data.startsWith(CALLBACK_PREFIX.REMOVE)) {
     const code = data.slice(CALLBACK_PREFIX.REMOVE.length).trim().toUpperCase();
-    return REGEX_TRACKING.test(code) ? { action: 'remove', code } : null;
+    return TRACKING_CODE_EXACT.test(code) ? { action: 'remove', code } : null;
   }
 
   return null;
