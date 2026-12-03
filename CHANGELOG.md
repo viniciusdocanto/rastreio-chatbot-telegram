@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.2.0] - 2026-12-03
+## [1.3.0] - 2026-12-03
 ### Added
 - Deploy automatizado no Macmini (Debian) a cada push na `main`:
   - `scripts/deploy.sh`: script resiliente com lock (`flock`), PATH do NVM, backup automático do SQLite, `npm ci` condicional, `npx prisma migrate deploy`, `npm run build`, restart do serviço systemd, health check em `http://127.0.0.1:8080` e rollback automático em caso de falha.
