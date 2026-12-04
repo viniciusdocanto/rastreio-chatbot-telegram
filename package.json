@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@prisma/client": "~5.10.2",
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.11",
     "@types/node-cron": "^3.0.11",
     "@types/node-telegram-bot-api": "^2.2.0",
     "date-fns": "^4.4.0",
