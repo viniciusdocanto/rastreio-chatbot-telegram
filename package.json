@@ -20,11 +20,11 @@
     "@prisma/client": "~5.10.2",
     "@types/node": "^22.0.0",
     "@types/node-cron": "^3.0.11",
-    "@types/node-telegram-bot-api": "^0.64.0",
+    "@types/node-telegram-bot-api": "^2.2.0",
     "date-fns": "^4.1.0",
     "dotenv": "^16.4.5",
     "node-cron": "^4.2.1",
-    "node-telegram-bot-api": "^0.66.0",
+    "node-telegram-bot-api": "^2.5.0",
     "random-js": "^2.1.0"
   },
   "devDependencies": {
