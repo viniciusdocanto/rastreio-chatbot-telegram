@@ -129,6 +129,17 @@ main() {
     log "package-lock.json inalterado. Pulando npm ci."
   fi
 
+  # Valida o addon nativo better-sqlite3 ANTES de mexer no servico: ele e um
+  # modulo em C++ e o `npm ci` acima precisa de um prebuild compativel com a
+  # versao do Node em producao ou de ferramentas de build (python3, make, g++
+  # do build-essential). Sem este check, o falha apareceria so no restart.
+  log "Validando o modulo nativo better-sqlite3..."
+  if ! node -e "require('better-sqlite3')" >/dev/null 2>&1; then
+    log "ERROR: o addon nativo better-sqlite3 nao carregou (node $(node -v))."
+    log "ERROR: Verifique se ha prebuild para esta versao do Node ou instale python3, make e g++ (build-essential) e rode o deploy novamente."
+    exit 1
+  fi
+
   log "Aplicando migrations do Prisma (se houver)..."
   npx prisma migrate deploy
 
