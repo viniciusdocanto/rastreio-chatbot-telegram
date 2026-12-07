@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 
 let dbUrl = process.env.DATABASE_URL || 'file:./prisma/dev.db';
 if (!dbUrl.startsWith('file:')) {
@@ -10,13 +11,8 @@ class PrismaService {
     public client: PrismaClient;
 
     constructor() {
-        this.client = new PrismaClient({
-            datasources: {
-                db: {
-                    url: dbUrl
-                }
-            }
-        });
+        const adapter = new PrismaBetterSqlite3({ url: dbUrl });
+        this.client = new PrismaClient({ adapter });
     }
 }
 
