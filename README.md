@@ -104,6 +104,9 @@ O projeto está configurado para ser publicado facilmente no [Render.com](https:
 
 A cada push na branch `main`, o GitHub Actions valida o código (lint, typecheck e testes) e executa o deploy automaticamente no servidor Linux via SSH, rodando `scripts/deploy.sh`, que faz backup do banco, aplica migrations, compila, reinicia o serviço systemd e faz rollback automático caso o health check falhe.
 
+> [!IMPORTANT]
+> **`better-sqlite3` é um addon nativo em C++.** O `npm ci` no servidor precisa de um prebuild compatível com a versão do Node em produção — a maioria das versões LTS no Linux x64/arm64 tem prebuild oficial. Se não houver (Node muito novo ou arquitetura incomum), instale as ferramentas de build antes do deploy: `sudo apt-get install -y build-essential python3`. O `scripts/deploy.sh` valida o carregamento do módulo antes do restart e aborta com rollback se ele não carregar.
+
 ### Secrets e variáveis no GitHub (Settings → Secrets and variables → Actions)
 
 | Tipo | Nome | Valor |

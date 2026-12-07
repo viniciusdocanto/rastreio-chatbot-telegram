@@ -7,7 +7,12 @@ Wants=network-online.target
 Type=simple
 User=<linux-user>
 WorkingDirectory=<app-dir>
-EnvironmentFile=<app-dir>/.env
+# O "-" antes do caminho tolera a ausencia do arquivo (o servico sobe e
+# fallbacka para os valores do codigo). Atencao ao parsing do systemd, que e
+# diferente do dotenv: aspas em valores sao mantidas literalmente em
+# process.env; e variaveis definidas aqui tem precedencia sobre o
+# dotenv.config() (que nao sobrescreve o que ja existe no ambiente).
+EnvironmentFile=-<app-dir>/.env
 ExecStart=<node-bin>/node <app-dir>/dist/index.js
 Restart=always
 RestartSec=10

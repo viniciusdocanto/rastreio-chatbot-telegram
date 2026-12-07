@@ -1,8 +1,13 @@
 import 'dotenv/config';
 import { defineConfig } from 'prisma/config';
+import { normalizeSqliteFileUrl } from './src/shared/util/sqlite-url';
 
-const rawUrl = process.env.DATABASE_URL || 'file:./prisma/dev.db';
-const dbUrl = rawUrl.startsWith('file:') ? rawUrl : `file:${rawUrl}`;
+// Normaliza caminhos relativos legados (Prisma 5 resolvia `file:./dev.db`
+// a partir da pasta prisma/; o Prisma 7 resolve a partir de process.cwd()).
+// Sem isso, um .env antigo criaria um banco vazio na raiz do projeto.
+const dbUrl = normalizeSqliteFileUrl(
+  process.env.DATABASE_URL || 'file:./prisma/dev.db',
+);
 
 export default defineConfig({
   schema: 'prisma/schema.prisma',
