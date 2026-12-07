@@ -307,9 +307,16 @@ async function initBot(): Promise<void> {
       await bot.close().catch(error => {
         console.error('[Bot] Erro ao liberar recursos do bot:', error);
       });
-      await new Promise<void>(resolve => {
-        server.close(() => resolve());
-      });
+      await Promise.race([
+        new Promise<void>(resolve => {
+          // Conexões keep-alive ociosas (health checks) impediriam o close de
+          // resolver: encerra-as para permitir o desligamento limpo.
+          server.closeIdleConnections();
+          server.close(() => resolve());
+        }),
+        // Timeout de segurança caso alguma conexão ativa não encerre.
+        new Promise<void>(resolve => setTimeout(resolve, 5000)),
+      ]);
 
       process.exit(0);
     };
