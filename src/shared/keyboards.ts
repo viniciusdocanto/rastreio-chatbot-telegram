@@ -1,4 +1,7 @@
-import TelegramBot from 'node-telegram-bot-api';
+import type {
+  InlineKeyboardButton,
+  InlineKeyboardMarkup,
+} from 'node-telegram-bot-api';
 
 export const CALLBACK_PREFIX = {
   TRACK: 'track:',
@@ -38,8 +41,8 @@ function formatButtonLabel(item: TrackingButtonItem): string {
 
 export function buildTrackingListKeyboard(
   tracks: TrackingButtonItem[],
-): TelegramBot.InlineKeyboardMarkup {
-  const inline_keyboard: TelegramBot.InlineKeyboardButton[][] = tracks
+): InlineKeyboardMarkup {
+  const inline_keyboard: InlineKeyboardButton[][] = tracks
     .slice(0, MAX_INLINE_BUTTONS)
     .map(track => [
       {
@@ -53,7 +56,7 @@ export function buildTrackingListKeyboard(
 
 export function buildTrackingActionsKeyboard(
   code: string,
-): TelegramBot.InlineKeyboardMarkup {
+): InlineKeyboardMarkup {
   const normalizedCode = code.toUpperCase();
   return {
     inline_keyboard: [

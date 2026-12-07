@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import TelegramBot from 'node-telegram-bot-api';
+import type { Api } from 'node-telegram-bot-api';
 
 vi.mock('node-cron', () => ({
   default: {
@@ -25,13 +25,13 @@ import TrackingController from '../../controllers/TrackingController';
 import NotificationService from '../NotificationService';
 
 describe('NotificationService', () => {
-  const mockBot = {
+  const mockApi = {
     sendMessage: vi.fn(),
-  } as unknown as TelegramBot;
+  } as unknown as Api;
 
   beforeEach(() => {
     vi.clearAllMocks();
-    NotificationService.init(mockBot);
+    NotificationService.init(mockApi);
   });
 
   it('should preserve custom description and include it in notification message', async () => {
@@ -57,11 +57,12 @@ describe('NotificationService', () => {
 
     await NotificationService.checkUpdates();
 
-    expect(mockBot.sendMessage).toHaveBeenCalledWith(
-      '999',
-      expect.stringContaining('encomenda teste'),
-      { parse_mode: 'HTML' },
-    );
+    // v2: assinatura de objeto único ({ chat_id, text, ... }).
+    expect(mockApi.sendMessage).toHaveBeenCalledWith({
+      chat_id: '999',
+      text: expect.stringContaining('encomenda teste'),
+      parse_mode: 'HTML',
+    });
     expect(TrackingService.save).toHaveBeenCalledWith(
       '999',
       'AA123456789BR',
@@ -126,7 +127,7 @@ describe('NotificationService', () => {
 
     await NotificationService.checkUpdates();
 
-    expect(mockBot.sendMessage).not.toHaveBeenCalled();
+    expect(mockApi.sendMessage).not.toHaveBeenCalled();
     expect(TrackingService.save).not.toHaveBeenCalled();
   });
 });

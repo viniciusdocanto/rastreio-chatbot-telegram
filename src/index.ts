@@ -1,6 +1,6 @@
 import http, { IncomingMessage, ServerResponse } from 'http';
 import dotenv from 'dotenv';
-import TelegramBot from 'node-telegram-bot-api';
+import type { Context } from 'node-telegram-bot-api';
 
 dotenv.config();
 
@@ -18,7 +18,7 @@ http
 
 async function initBot(): Promise<void> {
   try {
-    const { default: app } = await import('./app');
+    const { default: bot } = await import('./app');
     const { default: NotificationService } = await import(
       './app/services/NotificationService'
     );
@@ -39,20 +39,24 @@ async function initBot(): Promise<void> {
       parseCallbackData,
     } = await import('./shared/keyboards');
 
-    // Inicializa o serviço de notificações automáticas
-    NotificationService.init(app);
+    // Inicializa o serviço de notificações automáticas.
+    // v2: NotificationService depende apenas do cliente Api.
+    NotificationService.init(bot.api);
 
-    // Listener de cliques em botões inline
-    app.on('callback_query', async (query: TelegramBot.CallbackQuery) => {
+    // Middleware de cliques em botões inline
+    bot.on('callback_query', async (ctx: Context) => {
       let callbackAnswered = false;
       try {
+        const query = ctx.callbackQuery;
+        if (!query) return;
+
         const parsed = parseCallbackData(query.data);
         const chatId = query.message?.chat.id.toString();
         const firstName = query.from.first_name || 'Usuário';
 
         if (!parsed || !chatId) {
           callbackAnswered = true;
-          await app.answerCallbackQuery(query.id, {
+          await ctx.answerCallbackQuery({
             text: 'Ação inválida.',
           });
           return;
@@ -60,7 +64,7 @@ async function initBot(): Promise<void> {
 
         if (parsed.action === 'track') {
           callbackAnswered = true;
-          await app.answerCallbackQuery(query.id, {
+          await ctx.answerCallbackQuery({
             text: `Consultando ${parsed.code}...`,
           });
 
@@ -76,7 +80,9 @@ async function initBot(): Promise<void> {
 
           // Mensagens de erro não recebem botões de ação (comportamento consistente
           // com o fluxo de mensagem manual).
-          await app.sendMessage(chatId, `${header}${rawData.message}`, {
+          await ctx.api.sendMessage({
+            chat_id: chatId,
+            text: `${header}${rawData.message}`,
             parse_mode: 'HTML',
             ...(rawData.isError
               ? {}
@@ -101,7 +107,7 @@ async function initBot(): Promise<void> {
         if (parsed.action === 'remove') {
           const deleted = await TrackingService.delete(chatId, parsed.code);
           callbackAnswered = true;
-          await app.answerCallbackQuery(query.id, {
+          await ctx.answerCallbackQuery({
             text: deleted ? 'Pacote removido!' : 'Pacote já removido.',
           });
 
@@ -109,7 +115,11 @@ async function initBot(): Promise<void> {
             ? `✅ O código <code>${parsed.code}</code> foi removido da sua lista de monitoramento.`
             : `ℹ️ O código <code>${parsed.code}</code> não estava na sua lista de monitoramento.`;
 
-          await app.sendMessage(chatId, feedback, { parse_mode: 'HTML' });
+          await ctx.api.sendMessage({
+            chat_id: chatId,
+            text: feedback,
+            parse_mode: 'HTML',
+          });
         }
       } catch (error) {
         console.error('[INDEX Callback Error]', error);
@@ -117,15 +127,15 @@ async function initBot(): Promise<void> {
           if (callbackAnswered) {
             // O callback já foi respondido: responder de novo retorna erro 400.
             // Envia o feedback de erro no chat em vez disso.
-            const fallbackChatId = query.message?.chat.id;
+            const fallbackChatId = ctx.callbackQuery?.message?.chat.id;
             if (fallbackChatId) {
-              await app.sendMessage(
-                fallbackChatId,
-                '⚠️ Ocorreu um erro ao processar a ação. Tente novamente.',
-              );
+              await ctx.api.sendMessage({
+                chat_id: fallbackChatId,
+                text: '⚠️ Ocorreu um erro ao processar a ação. Tente novamente.',
+              });
             }
           } else {
-            await app.answerCallbackQuery(query.id, {
+            await ctx.answerCallbackQuery({
               text: 'Erro ao processar ação. Tente novamente.',
             });
           }
@@ -135,26 +145,23 @@ async function initBot(): Promise<void> {
       }
     });
 
-    app.on('message', async msg => {
+    // Middleware de mensagens: comandos, consulta por código e fallback de intents.
+    // v2: um único handler de 'message' preserva a ordem de avaliação original
+    // (comandos → código de rastreio → intents).
+    bot.on('message', async (ctx: Context) => {
       try {
-        const chatMsg = msg as {
-          text?: string;
-          chat: { id: number };
-          from?: { first_name?: string };
-        };
+        const msg = ctx.message;
+        if (!msg?.text) return;
 
-        if (!chatMsg.text) return;
-
-        const chatId = chatMsg.chat.id.toString();
-        const client_response = chatMsg.text.toString().trim();
-        const firstName = chatMsg.from?.first_name || 'Usuário';
+        const chatId = msg.chat.id.toString();
+        const client_response = msg.text.toString().trim();
+        const firstName = msg.from?.first_name || 'Usuário';
 
         // Comando: Listar meus rastreios (com botões inline clicáveis)
         if (client_response === '/meus_rastreios') {
           const myTracks = await TrackingService.getByUser(chatId);
           if (myTracks.length === 0) {
-            return await app.sendMessage(
-              chatId,
+            return await ctx.reply(
               'Você ainda não tem nenhum pacote sendo monitorado.',
             );
           }
@@ -163,7 +170,7 @@ async function initBot(): Promise<void> {
             '<b>Seus Pacotes Monitorados:</b>\n\n' +
             '<i>Toque em um pacote abaixo para consultar o status atualizado:</i>';
 
-          return await app.sendMessage(chatId, listMsg, {
+          return await ctx.reply(listMsg, {
             parse_mode: 'HTML',
             reply_markup: buildTrackingListKeyboard(myTracks),
           });
@@ -179,12 +186,11 @@ async function initBot(): Promise<void> {
               ? `✅ O código <code>${code}</code> foi removido da sua lista de monitoramento.`
               : `ℹ️ O código <code>${code}</code> não estava na sua lista de monitoramento.`;
 
-            return await app.sendMessage(chatId, feedback, {
+            return await ctx.reply(feedback, {
               parse_mode: 'HTML',
             });
           }
-          return await app.sendMessage(
-            chatId,
+          return await ctx.reply(
             'Por favor, digite o código que deseja remover. Ex: /remover AA123456789BR',
           );
         }
@@ -200,7 +206,7 @@ async function initBot(): Promise<void> {
 
           const isError = rawData.isError;
 
-          await app.sendMessage(chatId, rawData.message, {
+          await ctx.reply(rawData.message, {
             parse_mode: 'HTML',
             ...(isError
               ? {}
@@ -235,7 +241,7 @@ async function initBot(): Promise<void> {
 
         if (typeof match === 'string') {
           const messageText = match.replace('{name}', firstName);
-          await app.sendMessage(chatId, messageText, { parse_mode: 'HTML' });
+          await ctx.reply(messageText, { parse_mode: 'HTML' });
         } else if (match && typeof match === 'object' && match.answers) {
           const answers = match.answers;
           if (answers.length > 0) {
@@ -243,40 +249,56 @@ async function initBot(): Promise<void> {
               const kbButtons = match.buttons.map((btn: string) => ({
                 text: btn,
               }));
-              await app.sendMessage(
-                chatId,
-                answers[0].replace('{name}', firstName),
-                {
-                  reply_markup: {
-                    keyboard: [kbButtons],
-                    resize_keyboard: true,
-                    one_time_keyboard: true,
-                  },
-                  parse_mode: 'HTML',
+              await ctx.reply(answers[0].replace('{name}', firstName), {
+                reply_markup: {
+                  keyboard: [kbButtons],
+                  resize_keyboard: true,
+                  one_time_keyboard: true,
                 },
-              );
+                parse_mode: 'HTML',
+              });
             } else {
-              await app.sendMessage(
-                chatId,
-                answers[0].replace('{name}', firstName),
-                { parse_mode: 'HTML' },
-              );
+              await ctx.reply(answers[0].replace('{name}', firstName), {
+                parse_mode: 'HTML',
+              });
             }
           }
         }
       } catch (error) {
         console.error('[INDEX Message Error]', error);
         try {
-          const chatMsg = msg as { chat?: { id?: number } };
-          if (chatMsg.chat && chatMsg.chat.id) {
+          if (ctx.chatId) {
             const { messages } = await import('./shared/messages');
-            await app.sendMessage(chatMsg.chat.id, messages.GENERIC_ERROR);
+            await ctx.reply(messages.GENERIC_ERROR);
           }
         } catch (e) {
           console.error('Could not send fallback error message', e);
         }
       }
     });
+
+    // v2: polling inicia explicitamente APÓS o registro de todos os middlewares.
+    // O long-poll da v2 já recupera automaticamente erros transitórios (rede,
+    // timeout, 5xx, 429) e conflitos 409 (retry default: true).
+    void bot
+      .startPolling(undefined, {
+        onError: error => {
+          console.error('[TelegramBot Polling Error]', error);
+        },
+      })
+      .catch(error => {
+        console.error('[FATAL] Polling parou inesperadamente:', error);
+      });
+
+    // Shutdown gracioso (equivalente ao runner `run` do subpath ./node):
+    // SIGINT/SIGTERM abortam o loop de long-poll antes do processo sair.
+    const shutdown = (signal: string) => {
+      console.log(`[Bot] ${signal} recebido: encerrando o polling...`);
+      bot.stop();
+      process.exit(0);
+    };
+    process.once('SIGINT', () => shutdown('SIGINT'));
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
 
     console.log('[Bot] Telegram bot initialized successfully.');
   } catch (error) {
