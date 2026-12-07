@@ -1,14 +1,14 @@
 import cron from 'node-cron';
-import TelegramBot from 'node-telegram-bot-api';
+import type { Api } from 'node-telegram-bot-api';
 import TrackingService from './TrackingService';
 import TrackingController from '../controllers/TrackingController';
 import { escapeHtml } from '../../shared/util/functions';
 
 class NotificationService {
-  private bot: TelegramBot | null = null;
+  private api: Api | null = null;
 
-  init(bot: TelegramBot): void {
-    this.bot = bot;
+  init(api: Api): void {
+    this.api = api;
 
     // Agendar tarefa: Roda a cada 2 horas
     // Formato: '0 */2 * * *' (A cada 2 horas)
@@ -22,7 +22,7 @@ class NotificationService {
   }
 
   async checkUpdates(): Promise<void> {
-    if (!this.bot) return;
+    if (!this.api) return;
 
     try {
       const trackings = await TrackingService.getAll();
@@ -38,7 +38,10 @@ class NotificationService {
               : '';
             const message = `📦 <b>Atualização de Rastreio!</b>\n${labelLine}Código: <code>${tracking.code}</code>\n\n${newData.message}`;
 
-            await this.bot.sendMessage(tracking.chatId, message, {
+            // v2: assinatura de objeto único ({ chat_id, text, ... }).
+            await this.api.sendMessage({
+              chat_id: tracking.chatId,
+              text: message,
               parse_mode: 'HTML',
             });
 
