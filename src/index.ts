@@ -6,7 +6,7 @@ dotenv.config();
 
 const port = process.env.PORT || 8080;
 
-http
+const server = http
   .createServer((_req: IncomingMessage, res: ServerResponse) => {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('Bot is running!');
@@ -280,7 +280,7 @@ async function initBot(): Promise<void> {
     // v2: polling inicia explicitamente APÓS o registro de todos os middlewares.
     // O long-poll da v2 já recupera automaticamente erros transitórios (rede,
     // timeout, 5xx, 429) e conflitos 409 (retry default: true).
-    void bot
+    const pollingPromise = bot
       .startPolling(undefined, {
         onError: error => {
           console.error('[TelegramBot Polling Error]', error);
@@ -290,15 +290,35 @@ async function initBot(): Promise<void> {
         console.error('[FATAL] Polling parou inesperadamente:', error);
       });
 
-    // Shutdown gracioso (equivalente ao runner `run` do subpath ./node):
-    // SIGINT/SIGTERM abortam o loop de long-poll antes do processo sair.
-    const shutdown = (signal: string) => {
+    // Shutdown gracioso: aborta o polling, aguarda o loop em voo encerrar
+    // (com timeout de segurança) e fecha o servidor HTTP antes de sair.
+    let isShuttingDown = false;
+    const shutdown = async (signal: string): Promise<void> => {
+      if (isShuttingDown) return;
+      isShuttingDown = true;
+
       console.log(`[Bot] ${signal} recebido: encerrando o polling...`);
       bot.stop();
+
+      await Promise.race([
+        pollingPromise,
+        new Promise<void>(resolve => setTimeout(resolve, 5000)),
+      ]);
+      await bot.close().catch(error => {
+        console.error('[Bot] Erro ao liberar recursos do bot:', error);
+      });
+      await new Promise<void>(resolve => {
+        server.close(() => resolve());
+      });
+
       process.exit(0);
     };
-    process.once('SIGINT', () => shutdown('SIGINT'));
-    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => {
+      void shutdown('SIGINT');
+    });
+    process.once('SIGTERM', () => {
+      void shutdown('SIGTERM');
+    });
 
     console.log('[Bot] Telegram bot initialized successfully.');
   } catch (error) {
