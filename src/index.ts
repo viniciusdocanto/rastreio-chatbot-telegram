@@ -38,10 +38,22 @@ async function initBot(): Promise<void> {
       buildTrackingActionsKeyboard,
       parseCallbackData,
     } = await import('./shared/keyboards');
+    const { messages } = await import('./shared/messages');
+    const { LIMITS } = await import('./shared/limits');
+    const { isValidTrackingCode } = await import('./shared/util/trackingCode');
+    const { RateLimiter } = await import('./shared/util/rateLimiter');
 
     // Inicializa o serviço de notificações automáticas.
     // v2: NotificationService depende apenas do cliente Api.
     NotificationService.init(bot.api);
+
+    // Bot público: limites por usuário contra flood e contra consumo da cota da API.
+    const messageLimiter = new RateLimiter(LIMITS.MESSAGES_PER_MINUTE, 60_000);
+    const apiLimiter = new RateLimiter(LIMITS.API_QUERIES_PER_MINUTE, 60_000);
+    setInterval(() => {
+      messageLimiter.cleanup();
+      apiLimiter.cleanup();
+    }, 5 * 60_000).unref();
 
     // Middleware de cliques em botões inline
     bot.on('callback_query', async (ctx: Context) => {
@@ -49,6 +61,15 @@ async function initBot(): Promise<void> {
       try {
         const query = ctx.callbackQuery;
         if (!query) return;
+
+        const userKey = query.from.id.toString();
+        if (!messageLimiter.hit(userKey)) {
+          callbackAnswered = true;
+          await ctx.answerCallbackQuery({
+            text: 'Muitas ações seguidas. Aguarde um minuto.',
+          });
+          return;
+        }
 
         const parsed = parseCallbackData(query.data);
         const chatId = query.message?.chat.id.toString();
@@ -63,6 +84,18 @@ async function initBot(): Promise<void> {
         }
 
         if (parsed.action === 'track') {
+          // Respostas em cache não gastam a cota da API, então não contam no limite.
+          if (
+            !TrackingController.isCached(parsed.code) &&
+            !apiLimiter.hit(userKey)
+          ) {
+            callbackAnswered = true;
+            await ctx.answerCallbackQuery({
+              text: 'Muitas consultas seguidas. Aguarde um minuto.',
+            });
+            return;
+          }
+
           callbackAnswered = true;
           await ctx.answerCallbackQuery({
             text: `Consultando ${parsed.code}...`,
@@ -153,9 +186,26 @@ async function initBot(): Promise<void> {
         const msg = ctx.message;
         if (!msg?.text) return;
 
+        // Ignora mensagens acumuladas enquanto o bot estava fora do ar, para
+        // não gerar uma rajada de consultas à API quando ele volta.
+        if (Date.now() / 1000 - msg.date > LIMITS.MAX_MESSAGE_AGE_SECONDS) {
+          return;
+        }
+
+        const userKey = (msg.from?.id ?? msg.chat.id).toString();
+        if (!messageLimiter.hit(userKey)) {
+          // Avisa uma vez por janela; o resto do flood é ignorado em silêncio.
+          if (messageLimiter.shouldWarn(userKey)) {
+            await ctx.reply(messages.USER_RATE_LIMITED);
+          }
+          return;
+        }
+
         const chatId = msg.chat.id.toString();
         const client_response = msg.text.toString().trim();
         const firstName = msg.from?.first_name || 'Usuário';
+        // O nome entra em mensagens com parse_mode HTML: precisa de escape.
+        const safeName = escapeHtml(firstName);
 
         // Comando: Listar meus rastreios (com botões inline clicáveis)
         if (client_response === '/meus_rastreios') {
@@ -199,8 +249,26 @@ async function initBot(): Promise<void> {
         const codeMatch = client_response.match(REGEX_TRACKING);
         if (codeMatch) {
           const trackingCode = codeMatch[0].toUpperCase();
-          const customDescription = client_response
-            .replace(codeMatch[0], '')
+
+          // Código digitado errado não chega a consumir a API.
+          if (!isValidTrackingCode(trackingCode)) {
+            return await ctx.reply(messages.INVALID_CHECK_DIGIT);
+          }
+
+          // Respostas em cache não gastam a cota da API, então não contam no limite.
+          if (
+            !TrackingController.isCached(trackingCode) &&
+            !apiLimiter.hit(userKey)
+          ) {
+            return await ctx.reply(messages.USER_RATE_LIMITED);
+          }
+
+          // Apelido limitado em tamanho (Array.from para não cortar emojis ao meio).
+          const customDescription = Array.from(
+            client_response.replace(codeMatch[0], '').trim(),
+          )
+            .slice(0, LIMITS.MAX_DESCRIPTION_LENGTH)
+            .join('')
             .trim();
           const rawData = await TrackingController.getRawData(trackingCode);
 
@@ -218,6 +286,28 @@ async function initBot(): Promise<void> {
               chatId,
               trackingCode,
             );
+
+            // Pacote entregue não precisa ser monitorado.
+            if (rawData.isDelivered) {
+              if (existing) {
+                await TrackingService.delete(chatId, trackingCode);
+              }
+              await ctx.reply(
+                '✅ Esse pacote já foi entregue, então ele não fica na sua lista de monitoramento.',
+              );
+              return;
+            }
+
+            if (!existing) {
+              const count = await TrackingService.countByUser(chatId);
+              if (count >= LIMITS.MAX_TRACKINGS_PER_CHAT) {
+                await ctx.reply(
+                  `Você já monitora ${count} pacotes, que é o limite. Para salvar este, remova algum com /remover CODIGO.`,
+                );
+                return;
+              }
+            }
+
             const descriptionToSave =
               customDescription ||
               (existing?.description ? undefined : rawData.description);
@@ -240,7 +330,7 @@ async function initBot(): Promise<void> {
         const match = await IntentsRunService.execute(client_response);
 
         if (typeof match === 'string') {
-          const messageText = match.replace('{name}', firstName);
+          const messageText = match.replace('{name}', safeName);
           await ctx.reply(messageText, { parse_mode: 'HTML' });
         } else if (match && typeof match === 'object' && match.answers) {
           const answers = match.answers;
@@ -249,7 +339,7 @@ async function initBot(): Promise<void> {
               const kbButtons = match.buttons.map((btn: string) => ({
                 text: btn,
               }));
-              await ctx.reply(answers[0].replace('{name}', firstName), {
+              await ctx.reply(answers[0].replace('{name}', safeName), {
                 reply_markup: {
                   keyboard: [kbButtons],
                   resize_keyboard: true,
@@ -258,7 +348,7 @@ async function initBot(): Promise<void> {
                 parse_mode: 'HTML',
               });
             } else {
-              await ctx.reply(answers[0].replace('{name}', firstName), {
+              await ctx.reply(answers[0].replace('{name}', safeName), {
                 parse_mode: 'HTML',
               });
             }
@@ -268,7 +358,6 @@ async function initBot(): Promise<void> {
         console.error('[INDEX Message Error]', error);
         try {
           if (ctx.chatId) {
-            const { messages } = await import('./shared/messages');
             await ctx.reply(messages.GENERIC_ERROR);
           }
         } catch (e) {
