@@ -27,7 +27,35 @@ vi.mock('../../controllers/TrackingController', () => ({
 
 import TrackingService from '../TrackingService';
 import TrackingController from '../../controllers/TrackingController';
-import NotificationService from '../NotificationService';
+import NotificationService, { isChatGoneError } from '../NotificationService';
+
+describe('isChatGoneError', () => {
+  it('should detect the flat format (node-telegram-bot-api 2.x TelegramApiError)', () => {
+    expect(isChatGoneError({ errorCode: 403 })).toBe(true);
+    expect(
+      isChatGoneError({ errorCode: 400, description: 'Bad Request: user is deactivated' }),
+    ).toBe(true);
+  });
+
+  it('should detect the response.body format', () => {
+    expect(
+      isChatGoneError({
+        response: { body: { error_code: 400, description: 'Bad Request: chat not found' } },
+      }),
+    ).toBe(true);
+    expect(
+      isChatGoneError({
+        response: { body: { error_code: 400, description: 'Bad Request: message is too long' } },
+      }),
+    ).toBe(false);
+  });
+
+  it('should return false for a generic error', () => {
+    expect(isChatGoneError(new Error('socket hang up'))).toBe(false);
+    expect(isChatGoneError(null)).toBe(false);
+    expect(isChatGoneError('403')).toBe(false);
+  });
+});
 
 describe('NotificationService', () => {
   const mockApi = {
