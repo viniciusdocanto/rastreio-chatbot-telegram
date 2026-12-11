@@ -7,6 +7,8 @@ vi.mock('../PrismaService', () => ({
       findMany: vi.fn(),
       findUnique: vi.fn(),
       delete: vi.fn(),
+      count: vi.fn(),
+      deleteMany: vi.fn(),
     },
   },
 }));
@@ -69,5 +71,18 @@ describe('TrackingService', () => {
     expect(prisma.tracking.findUnique).toHaveBeenCalledWith({
       where: { chatId_code: { chatId: '123', code: 'AA123456789BR' } },
     });
+  });
+  it('should count packages of a chat', async () => {
+    vi.mocked(prisma.tracking.count).mockResolvedValue(3 as never);
+
+    expect(await TrackingService.countByUser('123')).toBe(3);
+    expect(prisma.tracking.count).toHaveBeenCalledWith({ where: { chatId: '123' } });
+  });
+
+  it('should delete every package of a chat', async () => {
+    vi.mocked(prisma.tracking.deleteMany).mockResolvedValue({ count: 2 } as never);
+
+    expect(await TrackingService.deleteByUser('123')).toBe(2);
+    expect(prisma.tracking.deleteMany).toHaveBeenCalledWith({ where: { chatId: '123' } });
   });
 });
