@@ -24,7 +24,7 @@
     "date-fns": "^4.4.0",
     "dotenv": "^16.4.5",
     "node-cron": "^4.2.1",
-    "better-sqlite3": "^12.6.0",
+    "better-sqlite3": "^13.2.0",
     "node-telegram-bot-api": "^2.5.0",
     "random-js": "^2.1.0"
   },
