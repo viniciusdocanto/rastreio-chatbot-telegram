@@ -185,6 +185,7 @@ class NotificationService {
     // Expiração: só com resposta válida da API. Qualquer erro (rede, token,
     // 429) é tratado como temporário e não remove nada.
     if (newData.isError) return 'none';
+    if (!process.env.TRACKING_API_TOKEN) return 'none'; // modo de teste: não expira
 
     const now = Date.now();
     const neverHadEvents = !tracking.lastEventDate && !newData.lastEventDate;
