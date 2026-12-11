@@ -12,17 +12,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * true quando o erro do Telegram indica que o chat não existe mais para o bot
  * (usuário bloqueou, conta apagada, bot removido do grupo).
+ *
+ * A node-telegram-bot-api 2.x lança `TelegramApiError` com `errorCode` e
+ * `description` no próprio erro. Os outros formatos (`error_code`,
+ * `response.body`) são aceitos para não depender de uma única versão.
  */
-function isChatGoneError(error: unknown): boolean {
+export function isChatGoneError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
-  const { errorCode, description } = error as {
-    errorCode?: number;
-    description?: string;
-  };
-  if (errorCode === 403) return true;
-  return (
-    errorCode === 400 && /chat not found|user is deactivated/i.test(description ?? '')
-  );
+  const e = error as Record<string, any>;
+  const code: number | undefined =
+    e.errorCode ?? e.error_code ?? e.response?.body?.error_code ?? e.response?.error_code;
+  const desc: string =
+    e.description ?? e.response?.body?.description ?? e.response?.description ?? e.message ?? '';
+  if (code === 403) return true;
+  return code === 400 && /chat not found|user is deactivated/i.test(desc);
 }
 
 class NotificationService {
@@ -182,6 +185,7 @@ class NotificationService {
     // Expiração: só com resposta válida da API. Qualquer erro (rede, token,
     // 429) é tratado como temporário e não remove nada.
     if (newData.isError) return 'none';
+    if (!process.env.TRACKING_API_TOKEN) return 'none'; // modo de teste: não expira
 
     const now = Date.now();
     const neverHadEvents = !tracking.lastEventDate && !newData.lastEventDate;

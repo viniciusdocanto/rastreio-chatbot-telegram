@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Api } from 'node-telegram-bot-api';
 
 vi.mock('node-cron', () => ({
@@ -27,15 +27,52 @@ vi.mock('../../controllers/TrackingController', () => ({
 
 import TrackingService from '../TrackingService';
 import TrackingController from '../../controllers/TrackingController';
-import NotificationService from '../NotificationService';
+import NotificationService, { isChatGoneError } from '../NotificationService';
+
+describe('isChatGoneError', () => {
+  it('should detect the flat format (node-telegram-bot-api 2.x TelegramApiError)', () => {
+    expect(isChatGoneError({ errorCode: 403 })).toBe(true);
+    expect(
+      isChatGoneError({ errorCode: 400, description: 'Bad Request: user is deactivated' }),
+    ).toBe(true);
+  });
+
+  it('should detect the response.body format', () => {
+    expect(
+      isChatGoneError({
+        response: { body: { error_code: 400, description: 'Bad Request: chat not found' } },
+      }),
+    ).toBe(true);
+    expect(
+      isChatGoneError({
+        response: { body: { error_code: 400, description: 'Bad Request: message is too long' } },
+      }),
+    ).toBe(false);
+  });
+
+  it('should return false for a generic error', () => {
+    expect(isChatGoneError(new Error('socket hang up'))).toBe(false);
+    expect(isChatGoneError(null)).toBe(false);
+    expect(isChatGoneError('403')).toBe(false);
+  });
+});
 
 describe('NotificationService', () => {
   const mockApi = {
     sendMessage: vi.fn(),
   } as unknown as Api;
 
+  const originalToken = process.env.TRACKING_API_TOKEN;
+
+  afterEach(() => {
+    if (originalToken === undefined) delete process.env.TRACKING_API_TOKEN;
+    else process.env.TRACKING_API_TOKEN = originalToken;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
+    // Com token: comportamento de produção (a expiração roda).
+    process.env.TRACKING_API_TOKEN = 'test-token';
     NotificationService.apiDelayMs = 0;
     NotificationService.sendDelayMs = 0;
     NotificationService.init(mockApi);
@@ -224,6 +261,25 @@ describe('NotificationService', () => {
     expect(mockApi.sendMessage).toHaveBeenCalledWith(
       expect.objectContaining({ text: expect.stringContaining('parei de monitorá-lo') }),
     );
+  });
+
+  it('should not expire packages in test mode (no TRACKING_API_TOKEN)', async () => {
+    delete process.env.TRACKING_API_TOKEN;
+    const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    vi.mocked(TrackingService.getAll).mockResolvedValue([
+      { ...baseTracking, lastEventDate: null, createdAt: old, updatedAt: old },
+    ]);
+    vi.mocked(TrackingController.getRawData).mockResolvedValue({
+      message: 'Ainda não há atualizações para este código de rastreamento.',
+      lastEventDate: '',
+      description: '',
+      isError: false,
+    });
+
+    await NotificationService.checkUpdates();
+
+    expect(TrackingService.delete).not.toHaveBeenCalled();
+    expect(mockApi.sendMessage).not.toHaveBeenCalled();
   });
 
   it('should not expire anything when the API returns an error', async () => {
