@@ -10,6 +10,12 @@ describe('trackingCode', () => {
     expect(isValidTrackingCode('AA700000000BR')).toBe(true);
   });
 
+  it('should accept valid S10 codes', () => {
+    // Códigos fictícios, com dígito verificador calculado pelo algoritmo S10.
+    expect(isValidTrackingCode('AB876543216BR')).toBe(true);
+    expect(isValidTrackingCode('AC000000014BR')).toBe(true);
+  });
+
   it('should reject codes with a wrong check digit or format', () => {
     expect(isValidTrackingCode('AA123456789BR')).toBe(false);
     expect(isValidTrackingCode('AA12345678BR')).toBe(false);
