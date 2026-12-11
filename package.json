@@ -29,7 +29,7 @@
     "random-js": "^2.1.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.9.0",
+    "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^9.6.0",
     "eslint": "^10.16.0",
     "nodemon": "^3.1.0",
