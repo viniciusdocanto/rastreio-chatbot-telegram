@@ -25,7 +25,7 @@
     "dotenv": "^18.0.10",
     "node-cron": "^4.6.0",
     "better-sqlite3": "^13.2.0",
-    "node-telegram-bot-api": "^2.5.0",
+    "node-telegram-bot-api": "^2.5.1",
     "random-js": "^2.1.0"
   },
   "devDependencies": {
